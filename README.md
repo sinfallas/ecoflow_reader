@@ -2,7 +2,7 @@
 
 Librería en Python para interactuar con la API pública de EcoFlow. Permite consultar cuotas y telemetría de dispositivos vinculados a tu cuenta con autenticación HMAC-SHA256 endurecida, sesiones HTTP reutilizables y reintentos en capa de aplicación con re-firma criptográfica por intento.
 
-A partir de la versión `0.1.8`, la librería incorpora estándares de seguridad y calidad **QA-11X**:
+A partir de la versión `0.2.0`, la librería incorpora estándares de seguridad y calidad **QA-11X**:
 - **Modelos Estructurados:** Telemetría tipada con **Pydantic v2** (25 campos con alias, coerción controlada de decimales de firmware, advertencias estructuradas ante anomalías y copia defensiva de `raw_data`).
 - **Transporte Endurecido:** `requests.Session` thread-safe con context manager, `allow_redirects=False`, validación `https://` + allowlist oficial EcoFlow extensible, límite anti-OOM (`<= 2 MB`), deadline anti-*slow-drip* y reintentos acotados con CSPRNG (`secrets`).
 - **Código Auditado:** `ruff` (`E`, `F`, `I`, `S`, `B`, `UP`, `C90`, `PLR`), `mypy --strict` (sin `ignore_missing_imports`, con `@overload` PEP 561), `radon` Grado A (`CC <= 5`), `bandit` y `pip-audit`.

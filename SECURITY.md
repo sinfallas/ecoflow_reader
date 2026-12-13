@@ -4,8 +4,8 @@
 
 | Versión | Soportada |
 | :--- | :--- |
-| `0.1.8` | ✅ Sí |
-| `<= 0.1.7` | ❌ No (actualizar a `>= 0.1.8`) |
+| `0.2.0` | ✅ Sí |
+| `<= 0.1.7` | ❌ No (actualizar a `>= 0.2.0`) |
 
 ## Controles Activos (QA-11X / DISA STIG V6R5 / OWASP ASVS 5.0)
 - **Transporte y autenticación HMAC:** `allow_redirects=False`, validación `https://` y allowlist oficial extensible (`OFFICIAL_ECOFLOW_HOSTS`), reintentos en capa de aplicación con re-firma HMAC por intento y `nonce` vía CSPRNG (`secrets`), límite de respuesta `<= 2 MB` y deadline anti-*slow-drip*.

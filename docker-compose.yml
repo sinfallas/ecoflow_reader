@@ -118,6 +118,7 @@ services:
       - /tmp:rw,noexec,nosuid,nodev,size=64M
     environment:
       HOME: /tmp
+      UV_CACHE_DIR: /tmp/uv-cache
       UV_PUBLISH_TOKEN: "${UV_PUBLISH_TOKEN:?Exporta UV_PUBLISH_TOKEN o pasa --env-file .env.publish}"
     volumes:
       - ./dist:/app/dist:ro

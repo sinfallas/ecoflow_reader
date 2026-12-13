@@ -49,7 +49,7 @@ Las publicaciones a PyPI se ejecutan **exclusivamente desde local** (no se usa G
    # Opción B: archivo dedicado .env.publish (chmod 600 .env.publish)
    docker compose --env-file .env.publish --profile release run --rm publish
    ```
-4. Crea el tag semántico anotado `vX.Y.Z` (ej. `git tag -a v0.1.8 -m "Release v0.1.8"`) y súbelo manualmente cuando corresponda.
+4. Crea el tag semántico anotado `vX.Y.Z` (ej. `git tag -a v0.2.0 -m "Release v0.2.0"`) y súbelo manualmente cuando corresponda.
 
 > **Seguridad:** **Nunca** guardes `UV_PUBLISH_TOKEN` dentro del archivo `.env` de runtime ni en `env.example` (mantenlo separado del entorno de `ecoflow-cli` y de las pruebas de integración).
 

@@ -17,7 +17,7 @@ def _resolve_version() -> str:
     try:
         return version("ecoflow-reader")
     except PackageNotFoundError:
-        return "0.1.8"
+        return "0.2.0"
 
 
 __version__ = _resolve_version()

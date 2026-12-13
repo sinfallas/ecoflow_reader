@@ -4,11 +4,11 @@ Todos los cambios notables de **ecoflow-reader** se documentan en este archivo (
 
 ## [Unreleased]
 
-### Planificado (0.2.0 — breaking semver)
+### Planificado (0.3.0 — breaking semver)
 - Migrar `EcoFlowClient` de retorno `None` a jerarquía de excepciones tipadas `EcoFlowError` sanitizadas.
 - Migrar los 25 campos de telemetría en `models.py` de `default=0` a `| None = None` con actualización atómica de `cli.py`, documentación y pruebas.
 
-## [0.1.8] - 2026-12-13
+## [0.2.0] - 2026-12-13
 
 ### Seguridad
 - Endurecimiento de `EcoFlowClient`: `allow_redirects=False` para evitar fuga de cabeceras firmadas (`accessKey`/`sign`), validación estricta de `base_url` (`https://` obligatorio + allowlist oficial `OFFICIAL_ECOFLOW_HOSTS` extensible vía `EcoFlowClientConfig`), validación de `path` y `sn`, sanitización/truncado anti-Log Injection (`CWE-117`) ocultando `?sn=`, límite anti-OOM de respuesta HTTP (`<= 2 MB`), deadline total anti-*slow-drip* y generación de `nonce` con CSPRNG (`secrets.randbelow`).

@@ -71,7 +71,7 @@ def test_raw_data_is_defensive_copy_and_excluded_from_serialization(
 
 
 def test_device_quota_handles_missing_data(mock_ecoflow_incomplete_response: dict[str, Any]) -> None:
-    """Verifica defaults retrocompatibles en 0.1.8 cuando faltan campos."""
+    """Verifica defaults retrocompatibles en 0.2.0 cuando faltan campos."""
     quota = DeviceQuota.from_ecoflow_json(mock_ecoflow_incomplete_response["data"])
     assert quota.battery.level == 50
     assert quota.battery.temp_c == 40
