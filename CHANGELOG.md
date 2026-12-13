@@ -17,7 +17,7 @@ Todos los cambios notables de **ecoflow-reader** se documentan en este archivo (
 - Fijación de rangos seguros en `pyproject.toml` (`requests>=2.32.3,<3` cerrando CVE-2023-32681 y CVE-2024-35195, `pydantic>=2.10,<3`, `python-dotenv>=1.0.1,<2`, `hatchling>=1.25,<2`).
 
 ### Añadido
-- Adopción completa de gobernanza QA-11X (tier `standard`: `AGENTS.md`, `.qa-11x.json`, `Makefile`, `docker-compose.qa.yml`, `SECURITY.md`, `ROADMAP.md`, `lefthook.yml`, scripts base y workflows CI/Release OIDC en `.github/workflows/`).
+- Adopción completa de gobernanza QA-11X (tier `standard`: `AGENTS.md`, `.qa-11x.json`, `Makefile`, `docker-compose.qa.yml`, `SECURITY.md`, `ROADMAP.md`, `lefthook.yml`, scripts base y workflow CI en `.github/workflows/ci.yml`), manteniendo la publicación a PyPI exclusivamente desde local con perfiles `build`/`release` en `docker-compose.yml`.
 - `EcoFlowClient.from_config(...)`, soporte de context manager (`__enter__`/`__exit__`/`close()`), `requests.Session` thread-safe por hilo sin cookies, reintentos acotados en capa de aplicación con re-firma HMAC por intento y `@typing.overload` en `get_device_quota`.
 - Flags `--region {global,eu,us}`, `--env-file` y `--version` en `ecoflow-cli`, más exportación de `__version__` y `logging.NullHandler()` en `ecoflow_reader`.
 - Propiedad `PowerOut.dc_usb_watts`, coerción controlada de decimales finitos del firmware en campos enteros y logs `WARNING` estructurados ante valores anómalos de firmware.

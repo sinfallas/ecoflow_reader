@@ -1,6 +1,6 @@
 # Guía de Contribución y Desarrollo
 
-Gracias por contribuir a `ecoflow_reader`. Este repositorio aplica el estándar **QA-11X** (tier `standard`): todas las validaciones se ejecutan en contenedores Docker efímeros sin privilegios (`Rule Zero`) y las publicaciones en PyPI se realizan mediante **PyPI Trusted Publishers (OIDC)** desde CI.
+Gracias por contribuir a `ecoflow_reader`. Este repositorio aplica el estándar **QA-11X** (tier `standard`): todas las validaciones se ejecutan en contenedores Docker efímeros sin privilegios (`Rule Zero`) y las publicaciones en PyPI se realizan **exclusivamente desde local** mediante perfiles explícitos de Docker Compose tras pasar las puertas de calidad.
 
 ## Entorno de Trabajo
 
@@ -32,18 +32,26 @@ make certify
 make clean
 ```
 
-## Publicación de Releases
+## Publicación Local de Releases
 
-Las publicaciones a PyPI están automatizadas y protegidas mediante **PyPI Trusted Publishers (OIDC)** en `.github/workflows/release.yml` (sin tokens estáticos en disco):
+Las publicaciones a PyPI se ejecutan **exclusivamente desde local** (no se usa GitHub Actions para publicar) en dos pasos desacoplados y protegidos por `profiles:` en `docker-compose.yml`:
 
-1. Actualiza la versión en `pyproject.toml`, `CHANGELOG.md` y `SECURITY.md`, y verifica `make qa-ci` y `make certify`.
-2. Opcionalmente inspecciona localmente el `sdist` y `.whl` sin publicar:
+1. **Valida el código y certifica:** actualiza la versión en `pyproject.toml`, `CHANGELOG.md` y `SECURITY.md`, y ejecuta `make qa-ci` + `make certify` (o `docker compose run --rm test`).
+2. **Construye e inspecciona los artefactos offline (sin publicar):**
    ```bash
    docker compose --profile build run --rm build
    ```
-3. Crea un tag semántico anotado `vX.Y.Z` (ej. `git tag -a v0.1.8 -m "Release v0.1.8"`) y súbelo al repositorio para disparar el workflow de verificación, smoke test y publicación OIDC.
+3. **Publica a PyPI desde local** pasando `UV_PUBLISH_TOKEN` de forma efímera en la sesión (o desde un archivo dedicado `.env.publish` con permisos `0600`, ignorado por `.gitignore` y `.dockerignore`):
+   ```bash
+   # Opción A: variable efímera solo para este comando (recomendada)
+   UV_PUBLISH_TOKEN="<tu_token_pypi>" docker compose --profile release run --rm publish
 
-> **Seguridad:** **Nunca** guardes `UV_PUBLISH_TOKEN` en el archivo `.env` de desarrollo ni en `env.example`.
+   # Opción B: archivo dedicado .env.publish (chmod 600 .env.publish)
+   docker compose --env-file .env.publish --profile release run --rm publish
+   ```
+4. Crea el tag semántico anotado `vX.Y.Z` (ej. `git tag -a v0.1.8 -m "Release v0.1.8"`) y súbelo manualmente cuando corresponda.
+
+> **Seguridad:** **Nunca** guardes `UV_PUBLISH_TOKEN` dentro del archivo `.env` de runtime ni en `env.example` (mantenlo separado del entorno de `ecoflow-cli` y de las pruebas de integración).
 
 ## Solución de Problemas
 

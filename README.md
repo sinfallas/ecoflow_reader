@@ -34,7 +34,7 @@ ECOFLOW_DEVICE_SN="placeholder-device-sn"
 # ECOFLOW_REGION="global"
 ```
 
-> **Seguridad:** Mantén `.env` fuera de carpetas sincronizadas en la nube, con permisos `0600` y siempre excluido en `.gitignore`. **Nunca** almacenes tokens de publicación PyPI (`UV_PUBLISH_TOKEN`) dentro de `.env`; las publicaciones oficiales se realizan con PyPI Trusted Publishers (OIDC) desde CI.
+> **Seguridad:** Mantén `.env` fuera de carpetas sincronizadas en la nube, con permisos `0600` y siempre excluido en `.gitignore`. **Nunca** mezcles tokens de publicación PyPI (`UV_PUBLISH_TOKEN`) dentro del `.env` de runtime; para publicar desde local utiliza una variable efímera de shell o un archivo dedicado `.env.publish` (`0600`, ignorado por `.gitignore`).
 
 ### Endpoints regionales oficiales
 

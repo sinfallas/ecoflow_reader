@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,23 @@ _KNOWN_ALIASES: frozenset[str] = frozenset(
 )
 
 
+@dataclass(frozen=True)
+class _LiveSessionTarget:
+    """Contenedor redactado para evitar fugas de secretos en tracebacks de pytest."""
+
+    _key: str
+    _sec: str
+    _sn: str
+    base_url: str
+
+    def __repr__(self) -> str:
+        return f"_LiveSessionTarget(base_url={self.base_url!r})"
+
+    def query_raw_quota(self) -> dict[str, object] | None:
+        with EcoFlowClient(api_key=self._key, api_secret=self._sec, base_url=self.base_url) as client:
+            return client.get_device_quota(sn=self._sn, as_model=False)
+
+
 def _is_real_credential(value: str | None) -> bool:
     if value is None:
         return False
@@ -32,7 +50,7 @@ def _is_real_credential(value: str | None) -> bool:
 
 
 @pytest.fixture
-def live_credentials() -> tuple[str, str, str, str]:
+def live_target() -> _LiveSessionTarget:
     """Carga credenciales reales solo al ejecutar pytest -m integration sin contaminar unit tests."""
     env_path = Path.cwd() / ".env"
     file_vals = dotenv_values(env_path) if env_path.is_file() else {}
@@ -44,15 +62,13 @@ def live_credentials() -> tuple[str, str, str, str]:
         pytest.skip("Se requieren credenciales reales (no placeholders) en .env o entorno para integración.")
     assert key is not None and secret is not None and sn is not None
     base_url = REGION_BASE_URLS.get(region, REGION_BASE_URLS["global"])
-    return key.strip(), secret.strip(), sn.strip(), base_url
+    return _LiveSessionTarget(_key=key.strip(), _sec=secret.strip(), _sn=sn.strip(), base_url=base_url)
 
 
 @pytest.mark.integration
-def test_live_api_connection(live_credentials: tuple[str, str, str, str]) -> None:
+def test_live_api_connection(live_target: _LiveSessionTarget) -> None:
     """Conecta con la API real de EcoFlow y valida estructura y mapeo sobre una misma respuesta."""
-    key, secret, sn, base_url = live_credentials
-    with EcoFlowClient(api_key=key, api_secret=secret, base_url=base_url) as client:
-        raw_response = client.get_device_quota(sn=sn, as_model=False)
+    raw_response = live_target.query_raw_quota()
 
     assert raw_response is not None
     assert isinstance(raw_response, dict)
