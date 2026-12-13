@@ -19,6 +19,14 @@ En `ecoflow_reader` todas las pruebas, linters y auditorías estáticas se ejecu
 - **Propósito:** Validar la comunicación real contra la API de producción de EcoFlow sobre una única respuesta viva, comprobando que `data` no está vacío, que existe coincidencia con los alias mapeados en `DeviceQuota` y que el modelo parsea correctamente el payload real.
 - **Requisitos:** Credenciales reales (nunca los placeholders de `env.example`) y ejecución explícita bajo el perfil `integration`.
 
+### C. Laboratorio Pre-Publicación con EcoFlow Real (`lab/`)
+- **Propósito:** Validar antes de publicar en PyPI la batería completa de funciones públicas (`EcoFlowClient`, `EcoFlowClientConfig`, `DeviceQuota`, cobertura de los 25 alias, concurrencia, controles negativos y `ecoflow-cli`) en modo 100% solo lectura (`GET`) contra un dispositivo EcoFlow real, generando informes sanitizados en `lab/reports/`.
+- **Ejecución endurecida (Docker non-root):**
+  - `./lab/run_lab.sh` (batería viva completa)
+  - `./lab/run_lab.sh --wheel-smoke` (construye el `.whl` y valida el laboratorio usando el paquete instalado)
+  - `./lab/run_lab.sh --self-test` (auto-pruebas offline del laboratorio con `--network none`)
+  - `docker compose --profile lab run --rm lab` (atajo Compose)
+
 ## 2. Puertas de Calidad (QA-11X)
 
 - **Lint, Formato y Seguridad:** `ruff check` + `ruff format --check` sobre `src/` y `tests/` (reglas `E`, `F`, `I`, `S`, `B`, `UP`, `C90`, `PLR`), `bandit -c pyproject.toml -r src/` y `pip-audit`.

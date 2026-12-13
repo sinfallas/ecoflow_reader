@@ -21,6 +21,9 @@ venv/
 coverage.xml
 htmlcov/
 reports/
+lab/reports/
+lab/.env
+lab/.env.*
 graphify-out/
 .agents/
 AUDITORIA_DEBATE.md

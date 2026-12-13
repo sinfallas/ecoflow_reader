@@ -4,6 +4,9 @@ Todos los cambios notables de **ecoflow-reader** se documentan en este archivo (
 
 ## [Unreleased]
 
+### Añadido
+- Laboratorio de validación pre-publicación en `lab/` (`lab/run_lab.py`, `lab/run_lab.sh`, perfil `lab` en `docker-compose.yml` y auto-pruebas offline en `lab/tests/test_lab.py`) para ejercitar 100% en modo solo lectura (`GET`) todas las funciones públicas de `ecoflow_reader` contra un dispositivo EcoFlow real (contrato público, HMAC con y sin parámetros, `DeviceQuota`, cobertura de los 25 alias, concurrencia thread-safe, casos negativos anti-OOM/firma/SN, `ecoflow-cli` y prueba de humo sobre el `.whl` construido), generando informes sanitizados en `lab/reports/` (ignorado por Git y excluido del `sdist`).
+
 ### Planificado (0.3.0 — breaking semver)
 - Migrar `EcoFlowClient` de retorno `None` a jerarquía de excepciones tipadas `EcoFlowError` sanitizadas.
 - Migrar los 25 campos de telemetría en `models.py` de `default=0` a `| None = None` con actualización atómica de `cli.py`, documentación y pruebas.

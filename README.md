@@ -122,6 +122,16 @@ with EcoFlowClient(api_key=api_key, api_secret=api_secret) as client:
     raw_envelope = client.get_device_quota(sn=device_sn, as_model=False)
 ```
 
+## Laboratorio Pre-Publicación (`lab/`)
+
+Antes de publicar una nueva versión en PyPI puedes validar todas las funciones de la librería (en modo 100% solo lectura) contra un EcoFlow real mediante el laboratorio incluido en [`lab/`](lab/README.md):
+
+```bash
+./lab/run_lab.sh                # Batería completa contra EcoFlow real en Docker non-root
+./lab/run_lab.sh --wheel-smoke  # Valida el .whl construido contra el EcoFlow real
+./lab/run_lab.sh --self-test    # Auto-pruebas offline del laboratorio
+```
+
 ## Licencia y Autor
 
 Desarrollado por Jesús Palencia (`sinfallas`).

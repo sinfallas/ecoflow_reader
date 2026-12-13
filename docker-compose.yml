@@ -65,6 +65,39 @@ services:
     working_dir: /app
     command: ["pytest", "-m", "integration", "--no-cov", "-v"]
 
+  lab:
+    build:
+      context: .
+      target: test
+    profiles:
+      - lab
+    restart: "no"
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: "2.0"
+    pids_limit: 256
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256M
+    environment:
+      HOME: /tmp
+      TZ: "${TZ:-UTC}"
+      PYTHONPATH: /app:/app/src
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./src:/app/src:ro
+      - ./tests:/app/tests:ro
+      - ./lab:/app/lab:ro
+      - ./lab/reports:/app/lab/reports:rw
+      - ./pyproject.toml:/app/pyproject.toml:ro
+      - ./.env:/app/.env:ro
+    working_dir: /app
+    command: ["python", "-m", "lab.run_lab"]
+
   build:
     build:
       context: .

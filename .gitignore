@@ -105,3 +105,4 @@ prometheus_data/
 *.11x-incoming
 .agents/**/*.bak
 pacts/
+lab/reports/
