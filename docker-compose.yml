@@ -1,26 +1,126 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Orquestación endurecida de desarrollo, pruebas y empaquetado para ecoflow-reader.
+# Nota: Para publicaciones en PyPI se recomienda PyPI Trusted Publishers (OIDC) desde GitHub Actions.
+
 services:
   test:
-    image: sinfallas/base-python-uv:3.13
-    container_name: test
-    hostname: test
-    pull_policy: always
+    build:
+      context: .
+      target: test
+    restart: "no"
+    network_mode: none
+    user: "${UID:-10001}:${GID:-10001}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: "2.0"
+    pids_limit: 256
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128M
     environment:
-      TZ: 'America/Caracas'
-      UV_PYTHON_DOWNLOADS: true
+      HOME: /tmp
+      TZ: "${TZ:-UTC}"
+      COVERAGE_FILE: /tmp/.coverage
+      RUFF_CACHE_DIR: /tmp/ruff-cache
+      MYPY_CACHE_DIR: /tmp/mypy-cache
+      PYTEST_ADDOPTS: "-o cache_dir=/tmp/pytest-cache"
+      PYTHONDONTWRITEBYTECODE: "1"
     volumes:
-      - .:/ecoflow_reader
-    working_dir: /ecoflow_reader
-    command: bash -c "uv pip install --system -e '.[dev]' && pytest -v"
+      - ./src:/app/src:ro
+      - ./tests:/app/tests:ro
+      - ./pyproject.toml:/app/pyproject.toml:ro
+    working_dir: /app
+    command: ["pytest", "-m", "not integration", "-v"]
+
+  integration:
+    build:
+      context: .
+      target: test
+    profiles:
+      - integration
+    restart: "no"
+    user: "${UID:-10001}:${GID:-10001}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: "2.0"
+    pids_limit: 256
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128M
+    environment:
+      HOME: /tmp
+      TZ: "${TZ:-UTC}"
+      PYTEST_ADDOPTS: "-o cache_dir=/tmp/pytest-cache"
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./src:/app/src:ro
+      - ./tests:/app/tests:ro
+      - ./pyproject.toml:/app/pyproject.toml:ro
+      - ./.env:/app/.env:ro
+    working_dir: /app
+    command: ["pytest", "-m", "integration", "--no-cov", "-v"]
 
   build:
-    image: sinfallas/base-python-uv:3.13
-    container_name: build
-    hostname: build
-    pull_policy: always
+    build:
+      context: .
+      target: test
+    profiles:
+      - build
+    restart: "no"
+    network_mode: none
+    user: "${UID:-1000}:${GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: "2.0"
+    pids_limit: 256
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128M
     environment:
-      TZ: 'America/Caracas'
-      UV_PUBLISH_TOKEN: ${UV_PUBLISH_TOKEN}
+      HOME: /tmp
+      UV_CACHE_DIR: /tmp/uv-cache
+      UV_PYTHON_DOWNLOADS: never
     volumes:
-      - .:/ecoflow_reader
-    working_dir: /ecoflow_reader
-    command: bash -c "rm -rf dist/ && uv build && uv publish"
+      - ./src:/app/src:ro
+      - ./tests:/app/tests:ro
+      - ./pyproject.toml:/app/pyproject.toml:ro
+      - ./README.md:/app/README.md:ro
+      - ./LICENSE:/app/LICENSE:ro
+      - ./dist:/app/dist:rw
+    working_dir: /app
+    command: ["uv", "build", "--no-build-isolation", "--out-dir", "/app/dist"]
+
+  publish:
+    build:
+      context: .
+      target: test
+    profiles:
+      - release
+    restart: "no"
+    user: "${UID:-1000}:${GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: "1.0"
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64M
+    environment:
+      HOME: /tmp
+      UV_PUBLISH_TOKEN: "${UV_PUBLISH_TOKEN:?Exporta UV_PUBLISH_TOKEN o usa PyPI OIDC en CI}"
+    volumes:
+      - ./dist:/app/dist:ro
+    working_dir: /app
+    command: ["uv", "publish", "/app/dist/*"]

@@ -1,21 +1,35 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.25,<2"]
 build-backend = "hatchling.build"
 
 [project]
 name = "ecoflow-reader"
-version = "0.1.7"
+version = "0.1.8"
 description = "Librería en Python para interactuar con la API pública de EcoFlow."
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "GPL-2.0"}
+license = "GPL-2.0-only"
+license-files = ["LICENSE"]
 authors = [
     {name = "Jesus Palencia", email = "sinfallas@gmail.com"}
 ]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: GNU General Public License v2 (GPLv2)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
 dependencies = [
-    "requests",
-    "python-dotenv",
-    "pydantic>=2.0.0"
+    "requests>=2.32.3,<3",
+    "python-dotenv>=1.0.1,<2",
+    "pydantic>=2.10,<3",
 ]
 
 [project.urls]
@@ -27,24 +41,70 @@ ecoflow-cli = "ecoflow_reader.cli:main"
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=7.0",
-    "pytest-cov",
-    "mypy",
-    "tox",
-    "tox-uv",
-    "ruff"
+    "pytest>=8.0,<10",
+    "pytest-cov>=5.0,<8",
+    "mypy>=1.11,<2",
+    "types-requests>=2.32.0,<3",
+    "tox>=4.18,<5; python_version >= '3.11'",
+    "tox-uv>=1.11,<2; python_version >= '3.11'",
+    "ruff>=0.6,<1",
+    "radon>=6.0,<7",
+    "bandit>=1.7.9,<2",
+    "pip-audit>=2.7,<3; python_version >= '3.11'",
+    "hatchling>=1.25,<2",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ecoflow_reader"]
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "/.env",
+    "/.env.*",
+    "/limpieza.sh",
+    "/docker-compose.yml",
+    "/docker-compose.qa.yml",
+    "/Dockerfile",
+    "/.dockerignore",
+    "/Makefile",
+    "/changelog",
+    "/AUDITORIA_DEBATE.md",
+    "/lefthook.yml",
+    "/.trivy.yaml",
+    "/instalar-hooks.sh",
+    "/mutmut_gates.py",
+    "/scripts",
+    "/.agents",
+    "/.github",
+    "/graphify-out",
+    "/reports",
 ]
 
 [tool.pytest.ini_options]
-addopts = "--cov=ecoflow_reader --cov-report=term-missing"
+addopts = "--cov=ecoflow_reader --cov-branch --cov-report=term-missing"
 markers = [
-    "integration: marca pruebas que hacen peticiones reales a la API de EcoFlow"
+    "integration: marca pruebas que hacen peticiones reales a la API de EcoFlow",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["ecoflow_reader"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "@overload",
 ]
 
 [tool.mypy]
 python_version = "3.10"
 strict = true
-ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
 
 [tool.ruff]
 # Longitud máxima de línea (120 es ideal para evitar cortes bruscos en descripciones de Pydantic)
@@ -52,5 +112,29 @@ line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
-# E: pycodestyle (estilo), F: Pyflakes (errores lógicos), I: isort (orden automático de imports)
-select = ["E", "F", "I"]
+# E: pycodestyle, F: Pyflakes, I: isort, S: Bandit, B: bugbear, UP: pyupgrade, C90: McCabe, PLR: Pylint refactor
+select = ["E", "F", "I", "S", "B", "UP", "C90", "PLR"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 5
+
+[tool.ruff.lint.pylint]
+max-args = 4
+max-returns = 4
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["PLR0913", "PLR0917", "PLR2004", "S101", "S105", "S106", "S108", "S603"]
+
+[tool.bandit]
+targets = ["src"]
+exclude_dirs = ["tests", ".venv", "venv"]
+
+[tool.uv]
+# Cooldown anti-supply-chain de 24h (compatible con uv lock --exclude-newer "24 hours")
+exclude-newer = "24 hours"
+constraint-dependencies = ["filelock>=4.2.1"]
+
+[tool.mutmut]
+source_paths = ["src/"]
+pytest_add_cli_args = ["-x", "--no-cov", "-m", "not integration"]
+pytest_add_cli_args_test_selection = ["tests/"]

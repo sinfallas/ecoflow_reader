@@ -4,7 +4,7 @@
 # Ignorar archivos de variables de entorno (CRÍTICO)
 .env
 .env.*
-!.env.example
+!env.example
 
 # =========================
 # Entornos Virtuales
@@ -71,3 +71,37 @@ htmlcov/
 *.swo
 .DS_Store
 Thumbs.db
+# --- Añadido por QA 11X Blueprints ---
+/build/
+.mutmut-cache/
+mutants/
+k6-summary.json
+.benchmarks/
+.hypothesis/
+.schemathesis/
+.deepeval/
+.promptfoo/
+.trivycache/
+trivy-results*
+junit.xml
+/reports/
+/target/
+sbom*.cdx.json
+cbom*.cdx.json
+release-readiness.*
+qa-11x-last-failure.json
+graphify-out/
+.agents/ACTIVE_TASK.md
+.agents/.qa-evidence.json
+.agents/.qa-11x-version
+prometheus_data/
+.agents/.cache/
+.agents/backups/
+.agents/proposals/
+.agents/artifacts/
+.agents/tmp/
+.agents/mcp_config.json
+*.11x-backup
+*.11x-incoming
+.agents/**/*.bak
+pacts/

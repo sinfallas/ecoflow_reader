@@ -1,64 +1,53 @@
 # Guía de Contribución y Desarrollo
 
-Gracias por interesarte en el desarrollo de `ecoflow_reader`. Este documento explica cómo está configurado el entorno de trabajo y cuáles son los pasos exactos para probar, empaquetar y publicar nuevas versiones.
+Gracias por contribuir a `ecoflow_reader`. Este repositorio aplica el estándar **QA-11X** (tier `standard`): todas las validaciones se ejecutan en contenedores Docker efímeros sin privilegios (`Rule Zero`) y las publicaciones en PyPI se realizan mediante **PyPI Trusted Publishers (OIDC)** desde CI.
 
 ## Entorno de Trabajo
 
-Este repositorio incluye un entorno basado en Docker Compose diseñado para aislar completamente el ciclo de desarrollo. De esta manera, garantizamos la reproducibilidad de las pruebas y el empaquetado sin depender de la configuración local o las versiones de Python del sistema anfitrión.
+- No ejecutes `pip`, `pytest`, `ruff` ni `mypy` directamente en tu host: utiliza `make qa-lint`, `make qa-unit`, `make qa-ci` o `docker compose run --rm test`.
+- Las dependencias están bloqueadas en `uv.lock` (`uv sync --frozen`) y la imagen base del `Dockerfile` está fijada por digest `@sha256:...`.
+- Para limpiar cachés locales y contenedores efímeros sin afectar imágenes Docker del host ni requerir `sudo`, ejecuta `./limpieza.sh` (o `make clean`).
 
-## Calidad de Código y Pruebas (Testing)
+## Calidad de Código y Pruebas
 
-Para garantizar un estándar de nivel empresarial, el proyecto implementa múltiples capas de validación automatizada:
-
-1. **Linting y Formateo Automático:** Uso de `ruff` para asegurar un estilo visual uniforme (PEP 8) y detectar errores de sintaxis o *imports* desordenados al instante.
-2. **Pruebas Unitarias y de Integración:** A través de `pytest`. Se evalúa el funcionamiento aislado mediante simulaciones y se verifica la conexión en vivo con EcoFlow.
-3. **Cobertura de Código:** Medida con `pytest-cov`, garantizando que más del 95% del código es ejecutado.
-4. **Análisis Estático de Tipos:** Código validado en modo estricto con `mypy`.
-5. **Matriz de Compatibilidad:** Pruebas orquestadas con `tox` para asegurar el funcionamiento en Python 3.10, 3.11, 3.12, 3.13 y 3.14.
+1. **Linting, Formato y SAST:** `ruff check`, `ruff format --check` (`src/` y `tests/`), `radon` Grado A (`CC <= 5`), `bandit` y `pip-audit`.
+2. **Tipado Estricto:** `mypy --strict` sobre `src/` y `tests/` con `python_version = "3.10"` y `types-requests`.
+3. **Pruebas Unitarias Reales:** `pytest -m "not integration"` contra servidor HTTP local con cobertura de ramas y líneas `>= 95%`.
+4. **Matriz CI:** `.github/workflows/ci.yml` valida Python `3.10`, `3.11`, `3.12`, `3.13` y `3.14`, `shellcheck` sobre scripts y smoke test de instalación limpia del `.whl`.
 
 ### Comandos de Validación
 
-Dependiendo de la fase de desarrollo, utiliza el contenedor `test`:
-
-**A. La Matriz Completa (Ideal antes de un commit o publicación):**
-Audita el estilo con Ruff, ejecuta el análisis de tipos con Mypy y corre las pruebas en las 5 versiones de Python soportadas.
 ```bash
-docker compose run --rm -e UV_PYTHON_DOWNLOADS=true test bash -c "uv pip install --system -e '.[dev]' && tox"
-```
+# Paridad pre-commit (lint + tipos + SAST + pruebas unitarias >= 95%)
+make qa-ci
 
-**B. Auto-corrección de Estilo (Ruff):**
-Formatea y arregla automáticamente los espacios e *imports* de todo el proyecto.
-```bash
-docker compose run --rm test bash -c "uv pip install --system -e '.[dev]' && ruff format src/ && ruff check --fix src/"
-```
-
-**C. Prueba Rápida de Desarrollo:**
-Ejecuta las pruebas en tu versión actual y evalúa la conexión real a EcoFlow (requiere el archivo `.env` configurado).
-```bash
+# Pruebas unitarias en el contenedor endurecido del proyecto (network_mode: none)
 docker compose run --rm test
+
+# Pruebas de integración contra API real (requiere .env con permisos 0600)
+docker compose --profile integration run --rm integration
+
+# Certificación QA-11X antes de git commit local
+make certify
+make clean
 ```
 
-## Desarrollo y Publicación
+## Publicación de Releases
 
-Para publicar una nueva versión en PyPI, sigue estos pasos:
+Las publicaciones a PyPI están automatizadas y protegidas mediante **PyPI Trusted Publishers (OIDC)** en `.github/workflows/release.yml` (sin tokens estáticos en disco):
 
-1. **Verifica la estabilidad:** Asegúrate de que la Matriz Completa con `tox` finaliza con éxito.
-2. **Actualiza la versión:** Modifica el número de versión en el archivo `pyproject.toml`.
-3. **Credenciales:** Asegúrate de tener configurada la variable `UV_PUBLISH_TOKEN` en tu archivo `.env` local con tu token de PyPI.
-4. **Construye y publica:** Ejecuta el entorno de construcción:
+1. Actualiza la versión en `pyproject.toml`, `CHANGELOG.md` y `SECURITY.md`, y verifica `make qa-ci` y `make certify`.
+2. Opcionalmente inspecciona localmente el `sdist` y `.whl` sin publicar:
+   ```bash
+   docker compose --profile build run --rm build
+   ```
+3. Crea un tag semántico anotado `vX.Y.Z` (ej. `git tag -a v0.1.8 -m "Release v0.1.8"`) y súbelo al repositorio para disparar el workflow de verificación, smoke test y publicación OIDC.
 
-```bash
-docker compose run --rm build
-```
+> **Seguridad:** **Nunca** guardes `UV_PUBLISH_TOKEN` en el archivo `.env` de desarrollo ni en `env.example`.
 
-El contenedor se encargará de limpiar compilaciones previas, generará los nuevos empaquetados `.tar.gz` y `.whl` utilizando `uv`, los subirá a PyPI y se detendrá automáticamente.
-
-## Solución de Problemas (Troubleshooting)
+## Solución de Problemas
 
 ### Archivos de caché rastreados accidentalmente por Git
-Si Git incluyó carpetas de caché temporal (como `.ruff_cache/` o `.pytest_cache/`) antes de que el archivo `.gitignore` fuera configurado, estas seguirán apareciendo en los *commits* futuros. Para obligar a Git a olvidarlas sin eliminarlas de tu disco duro, ejecuta el siguiente comando en tu entorno local:
-
 ```bash
-git rm -r --cached .ruff_cache/
-git rm -r --cached .pytest_cache/
+git rm -r --cached .ruff_cache/ .pytest_cache/
 ```

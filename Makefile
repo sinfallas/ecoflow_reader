@@ -1,0 +1,83 @@
+.PHONY: qa-lint qa-unit qa-ci certify qa-mutation qa-load qa-perf qa-observability qa-profile qa-sbom qa-all clean-cache down-caches clean qa-clean
+
+# Variables
+COMPOSE_FILE ?= docker-compose.qa.yml
+SERVICE_NAME ?= qa-backend
+PROJECT_DIR ?= $(CURDIR)
+QA_UID ?= $(shell id -u)
+QA_GID ?= $(shell id -g)
+QA_OFFLINE ?= 0
+QA_BASH_IMAGE ?= sinfallas/base-bash-qa@sha256:9aa9aff39303b33268917378585f1706cfec079a02aaabc6bf29c8df2cd5059d
+UV_SYNC_CMD = if [ -f uv.lock ]; then case $${QA_OFFLINE:-0} in 1|true) uv sync --frozen --all-extras -q --offline;; *) uv sync --frozen --all-extras -q;; esac; else case $${QA_OFFLINE:-0} in 1|true) echo QA_OFFLINE=1: uv.lock ausente en modo offline >&2; exit 1;; *) uv sync --all-extras -q;; esac; fi
+export QA_UID QA_GID QA_OFFLINE QA_BASH_IMAGE
+
+qa-lint:
+	@echo "🔍 [11X] Ejecutando Linter, Types, Complejidad Grado A, Bandit SAST y CVEs..."
+	@[ ! -x ./scripts/verificar-secretos.sh ] || ./scripts/verificar-secretos.sh
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '\
+		$(UV_SYNC_CMD) && \
+		uv run ruff check src/ tests/ && \
+		uv run ruff format --check src/ tests/ && \
+		uv run mypy --strict --cache-dir=/tmp/mypy src/ tests/ && \
+		cc_out="$$(uv run radon cc --min B src/)" && test -z "$$cc_out" && \
+		mi_out="$$(uv run radon mi --min B src/)" && test -z "$$mi_out" && \
+		uv run bandit -c pyproject.toml -q -r src/ && \
+		case $${QA_OFFLINE:-0} in 1|true) true;; *) uv run pip-audit;; esac'
+
+qa-unit:
+	@echo "🧪 [11X] Ejecutando Pruebas Unitarias y Cobertura >= 95% (Pytest + coverage.xml)..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app/src $(SERVICE_NAME) bash -euo pipefail -c '$(UV_SYNC_CMD) && uv run pytest -q --tb=short -m "not integration" --cov-report=xml:coverage.xml --cov-report=term-missing:skip-covered'
+
+qa-ci: qa-lint qa-unit
+	@echo "✅ [11X] Paridad Pre-Push 1:1 con CI (lint + unit) certificada."
+
+certify:
+	@if [ -x ./.agents/scripts/certify_task_completion.sh ]; then ./.agents/scripts/certify_task_completion.sh; else echo "⚠️ [SKIPPED] certify_task_completion.sh no instalado."; fi
+
+qa-mutation:
+	@echo "👽 Ejecutando Pruebas de Mutación (Mutmut + Gate MSI >= 80%)..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" -e COVERAGE_FILE=/tmp/.coverage -e PYTHONPATH=/app/src $(SERVICE_NAME) bash -euo pipefail -c '$(UV_SYNC_CMD) && uv run mutmut run && (uv run mutmut results --all true || uv run mutmut results) && ( [ ! -f mutmut_gates.py ] || uv run python3 mutmut_gates.py )'
+
+qa-profile:
+	@echo "🔥 [11X] Capturando Flamegraph py-spy sobre proceso Python (reports/flamegraph.svg)..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@sh -c 'set -eu; trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile profile down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile profile up -d --wait --wait-timeout 60 python-api; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile profile run --rm -T profiler'
+
+qa-sbom:
+	@echo "📜 [11X] Generando SBOM CycloneDX..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e QA_OFFLINE="$(QA_OFFLINE)" $(SERVICE_NAME) bash -euo pipefail -c '$(UV_SYNC_CMD) && uv run cyclonedx-py environment --of JSON -o reports/sbom.cdx.json'
+
+qa-load:
+	@echo "⚡ [11X] Ejecutando pruebas de carga k6 (perfil $(or $(K6_PROFILE),smoke))..."
+	@mkdir -p "$(PROJECT_DIR)/reports"
+	@if [ -z "$${API_BASE_URL:-}" ] && [ -z "$${PYTHON_HTTP_CMD:-}" ]; then \
+		echo "ℹ️  [11X] Sin API_BASE_URL ni PYTHON_HTTP_CMD; validando contra stub HTTP python-api..." >&2; \
+	fi
+	@bash -c 'trap "docker compose --project-directory \"$(PROJECT_DIR)\" -f \"$(COMPOSE_FILE)\" --profile load down --remove-orphans >/dev/null 2>&1 || true" EXIT; \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile load up -d --wait --wait-timeout 60 python-api && \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile load run --rm -T -u "$(QA_UID):$(QA_GID)" k6-smoke'
+
+qa-perf: qa-load
+
+qa-observability:
+	@echo "📈 [11X] Levantando observabilidad (Prometheus + Pushgateway)..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile observability up -d --wait --wait-timeout 60
+
+qa-all: qa-lint qa-unit qa-mutation
+	@echo "✅ Pipeline QA Python Standalone completado."
+
+clean-cache:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down --remove-orphans >/dev/null 2>&1 || true
+
+down-caches:
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" --profile "*" down -v --remove-orphans >/dev/null 2>&1 || \
+		docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" down -v --remove-orphans >/dev/null 2>&1 || true
+
+clean: clean-cache
+	@./limpieza.sh
+
+qa-clean: clean

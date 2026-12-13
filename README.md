@@ -1,17 +1,15 @@
 # EcoFlow Reader
 
-Librería en Python para interactuar con la API pública de EcoFlow. Permite obtener información sobre las cuotas y el estado de los equipos vinculados a tu cuenta, implementando de forma nativa el flujo de autenticación seguro requerido por la plataforma mediante firmas criptográficas (HMAC-SHA256). 
+Librería en Python para interactuar con la API pública de EcoFlow. Permite consultar cuotas y telemetría de dispositivos vinculados a tu cuenta con autenticación HMAC-SHA256 endurecida, sesiones HTTP reutilizables y reintentos en capa de aplicación con re-firma criptográfica por intento.
 
-A partir de la versión `0.1.7`, la librería ha sido rediseñada con estándares de nivel empresarial:
-- **Modelos Estructurados:** Respuestas tipadas utilizando **Pydantic** para autocompletado de código y extracción de telemetría avanzada (voltajes, frecuencias, estado de interruptores y capacidad real).
-- **Código Impecable:** Formateo automático y linting ultrarrápido garantizado por `ruff`.
-- **Alta Fiabilidad:** Probada exhaustivamente con una cobertura de código superior al 97%.
-- **Tipado Estricto:** Código 100% validado estáticamente en origen mediante `mypy`.
-- **Compatibilidad Total:** Matriz de pruebas automatizada para entornos con Python 3.10, 3.11, 3.12, 3.13 y 3.14.
+A partir de la versión `0.1.8`, la librería incorpora estándares de seguridad y calidad **QA-11X**:
+- **Modelos Estructurados:** Telemetría tipada con **Pydantic v2** (25 campos con alias, coerción controlada de decimales de firmware, advertencias estructuradas ante anomalías y copia defensiva de `raw_data`).
+- **Transporte Endurecido:** `requests.Session` thread-safe con context manager, `allow_redirects=False`, validación `https://` + allowlist oficial EcoFlow extensible, límite anti-OOM (`<= 2 MB`), deadline anti-*slow-drip* y reintentos acotados con CSPRNG (`secrets`).
+- **Código Auditado:** `ruff` (`E`, `F`, `I`, `S`, `B`, `UP`, `C90`, `PLR`), `mypy --strict` (sin `ignore_missing_imports`, con `@overload` PEP 561), `radon` Grado A (`CC <= 5`), `bandit` y `pip-audit`.
+- **Cobertura Real:** Suite `pytest` sin sobre-mocking contra servidor HTTP local con cobertura de ramas y líneas `>= 95%`.
+- **Compatibilidad Multi-Versión:** Matriz CI en GitHub Actions para Python 3.10, 3.11, 3.12, 3.13 y 3.14 más prueba de humo de instalación del `.whl`.
 
 ## Instalación
-
-Puedes instalar la librería directamente desde PyPI utilizando `pip` o `uv`:
 
 ```bash
 uv pip install ecoflow-reader
@@ -19,94 +17,112 @@ uv pip install ecoflow-reader
 
 ## Configuración
 
-Para utilizar esta librería necesitas tus credenciales de acceso (Access Key y Secret Key) obtenidas en el portal de desarrolladores de EcoFlow, además del número de serie (SN) de tu equipo.
-
-La librería lee estas credenciales desde variables de entorno. En la raíz de tu proyecto, copia la plantilla proporcionada:
+Copia la plantilla de entorno en la raíz de tu proyecto:
 
 ```bash
 cp env.example .env
+chmod 600 .env
 ```
 
-Edita el archivo `.env` con tus credenciales reales:
+Edita `.env` con tus credenciales obtenidas en el portal de desarrolladores de EcoFlow:
 
 ```ini
-ECOFLOW_API_KEY="tu_access_key_obtenida_en_ecoflow"
-ECOFLOW_API_SECRET="tu_secret_key_obtenida_en_ecoflow"
-ECOFLOW_DEVICE_SN="el_numero_de_serie_de_tu_equipo"
+ECOFLOW_API_KEY="placeholder-ecoflow-access-key"
+ECOFLOW_API_SECRET="placeholder-ecoflow-secret-key"
+ECOFLOW_DEVICE_SN="placeholder-device-sn"
+# Opcional: global | eu | us
+# ECOFLOW_REGION="global"
 ```
 
-> **Importante:** Asegúrate de que el archivo `.env` esté incluido en tu `.gitignore` para evitar exponer tus credenciales.
+> **Seguridad:** Mantén `.env` fuera de carpetas sincronizadas en la nube, con permisos `0600` y siempre excluido en `.gitignore`. **Nunca** almacenes tokens de publicación PyPI (`UV_PUBLISH_TOKEN`) dentro de `.env`; las publicaciones oficiales se realizan con PyPI Trusted Publishers (OIDC) desde CI.
+
+### Endpoints regionales oficiales
+
+| Región (`--region` / `ECOFLOW_REGION`) | Endpoint HTTPS |
+| :--- | :--- |
+| `global` *(por defecto)* | `https://api.ecoflow.com` |
+| `eu` | `https://api-e.ecoflow.com` |
+| `us` | `https://api-a.ecoflow.com` |
 
 ## Uso
 
-### 1. Desde la Terminal (CLI)
-
-#### Opción A: Ejecución mediante Docker (Recomendado para pruebas sin instalación)
-Si clonaste el repositorio y prefieres no instalar dependencias en tu sistema anfitrión, puedes ejecutar la herramienta directamente a través del contenedor de desarrollo aislado. Con tu archivo `.env` configurado en la raíz del proyecto, ejecuta:
+### 1. Desde la Terminal (`ecoflow-cli`)
 
 ```bash
-docker compose run --rm test bash -c "uv pip install --system -e '.[dev]' && ecoflow-cli"
-```
-
-#### Opción B: Ejecución Local
-Si instalaste el paquete en tu sistema usando `pip` o `uv`, se expone un binario global. Asegúrate de estar en el directorio donde se encuentra tu archivo `.env` y simplemente ejecuta:
-
-```bash
+# Resumen formateado de batería, entrada, salida AC y suma explícita DC/USB
 ecoflow-cli
+
+# Seleccionar región oficial (global, eu, us)
+ecoflow-cli --region eu
+
+# Volcar el payload JSON original sin parsear (útil para diagnóstico)
+ecoflow-cli --raw
+
+# Consultar versión y ayuda
+ecoflow-cli --version
+ecoflow-cli --help
 ```
 
-Si la configuración es correcta, recibirás en consola un resumen limpio y formateado mostrando la capacidad real de la batería (mAh), voltajes de la red eléctrica, estado de encendido de los puertos (AC/DC) y el consumo desglosado. En caso de error, el sistema de logging te indicará el problema.
+> **Nota sobre `--raw`:** `--raw` imprime fielmente el sobre JSON devuelto por EcoFlow (`{"code": "0", "message": "...", "data": {...}}`). Revisa y redacta identificadores de red o números de serie antes de compartir volcados `--raw` en incidencias públicas. En caso de fallo de credenciales o API, `ecoflow-cli` escribe el diagnóstico a `stderr` y termina con código de salida `1`.
 
 ### 2. Como Librería en tu Código Python
 
-Puedes importar la clase `EcoFlowClient` para integrarla en tus propias aplicaciones, contenedores o APIs. Gracias a Pydantic, navegar por la telemetría del equipo es sumamente intuitivo:
+El cliente soporta context manager (`with`) y `@overload` estricto para `mypy --strict`:
 
 ```python
 import os
-from dotenv import load_dotenv
-from ecoflow_reader import EcoFlowClient
+import sys
+from dotenv import dotenv_values
+from ecoflow_reader import EcoFlowClient, REGION_BASE_URLS
 
-# 1. Cargar las variables de entorno
-load_dotenv()
-API_KEY = os.getenv('ECOFLOW_API_KEY')
-API_SECRET = os.getenv('ECOFLOW_API_SECRET')
-DEVICE_SN = os.getenv('ECOFLOW_DEVICE_SN')
+# 1. Leer solo variables ECOFLOW_* sin contaminar os.environ
+env = dotenv_values(".env")
+api_key = (os.getenv("ECOFLOW_API_KEY") or env.get("ECOFLOW_API_KEY") or "").strip()
+api_secret = (os.getenv("ECOFLOW_API_SECRET") or env.get("ECOFLOW_API_SECRET") or "").strip()
+device_sn = (os.getenv("ECOFLOW_DEVICE_SN") or env.get("ECOFLOW_DEVICE_SN") or "").strip()
 
-# 2. Inicializar el cliente
-client = EcoFlowClient(api_key=API_KEY, api_secret=API_SECRET)
+if not all((api_key, api_secret, device_sn)):
+    sys.exit("Faltan ECOFLOW_API_KEY, ECOFLOW_API_SECRET o ECOFLOW_DEVICE_SN.")
 
-# 3. Consultar la API (Retorna un objeto DeviceQuota estructurado)
-quota = client.get_device_quota(sn=DEVICE_SN)
+# 2. Inicializar el cliente con gestión segura de sesiones HTTP
+with EcoFlowClient(
+    api_key=api_key,
+    api_secret=api_secret,
+    base_url=REGION_BASE_URLS["global"],
+) as client:
+    # 3. Consultar la API (Mypy infiere DeviceQuota | None automáticamente)
+    quota = client.get_device_quota(sn=device_sn)
 
-if quota:
-    print("=== BATERÍA ===")
-    print(f"Nivel: {quota.battery.level}% ({quota.battery.remain_cap_mah} mAh)")
-    print(f"Temperatura: {quota.battery.temp_c}°C")
-    
-    print("\n=== ENTRADA (CARGA) ===")
-    print(f"Total: {quota.power_in.total_watts} W")
-    if quota.power_in.ac_in_voltage > 0:
-        print(f"Red Eléctrica: {quota.power_in.ac_in_voltage / 1000} V @ {quota.power_in.ac_in_freq} Hz")
-    
-    print("\n=== SALIDA (CONSUMO) ===")
-    print(f"Total: {quota.power_out.total_watts} W")
-    print(f"Enchufes AC Encendidos: {bool(quota.power_out.ac_enabled)}")
-    print(f"Consumo AC: {quota.power_out.ac_watts} W")
-    
-    # Si quieres ver todo el objeto Pydantic en formato JSON estructurado:
-    # print(quota.model_dump_json(indent=2))
-else:
-    print("No se pudo obtener la información del equipo.")
+    if quota is not None:
+        print("=== BATERÍA ===")
+        print(f"Nivel: {quota.battery.level}% ({quota.battery.remain_cap_mah} mAh)")
+        print(f"Temperatura: {quota.battery.temp_c}°C")
+
+        print("\n=== ENTRADA (CARGA) ===")
+        print(f"Total: {quota.power_in.total_watts} W")
+        if quota.power_in.ac_in_voltage > 0:
+            print(f"Red Eléctrica: {quota.power_in.ac_in_voltage / 1000:.1f} V @ {quota.power_in.ac_in_freq} Hz")
+
+        print("\n=== SALIDA (CONSUMO) ===")
+        print(f"Total: {quota.power_out.total_watts} W")
+        print(f"Enchufes AC Encendidos: {bool(quota.power_out.ac_enabled)}")
+        print(f"Consumo AC: {quota.power_out.ac_watts} W | DC/USB: {quota.power_out.dc_usb_watts} W")
+
+        # Serialización JSON estructurada (raw_data se excluye automáticamente)
+        # print(quota.model_dump_json(indent=2))
+    else:
+        print("No se pudo obtener la información del equipo.", file=sys.stderr)
+        sys.exit(1)
 ```
 
-#### Acceso al JSON Original (Avanzado)
-Si necesitas acceder a claves específicas del JSON de EcoFlow que no están mapeadas en el modelo principal, puedes solicitar la respuesta en formato diccionario nativo (crudo) pasando el parámetro `as_model=False`:
+#### Acceso al JSON Original (`as_model=False`)
 
 ```python
-raw_data = client.get_device_quota(sn=DEVICE_SN, as_model=False)
+with EcoFlowClient(api_key=api_key, api_secret=api_secret) as client:
+    raw_envelope = client.get_device_quota(sn=device_sn, as_model=False)
 ```
 
 ## Licencia y Autor
 
-Desarrollado por Jesús Palencia (sinfallas)
-Distribuido bajo la licencia GPL-2.0. Consulta el archivo `LICENSE` para más detalles.
+Desarrollado por Jesús Palencia (`sinfallas`).
+Distribuido bajo la licencia `GPL-2.0-only`. Consulta el archivo [LICENSE](LICENSE) para más detalles.

@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: GPL-2.0-only
+name: CI — QA 11X
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint, Types, SAST y ShellCheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install Python and locked dependencies
+        run: uv sync --frozen --all-extras --python 3.13
+
+      - name: Ruff check & format (src + tests)
+        run: |
+          uv run ruff check src/ tests/
+          uv run ruff format --check src/ tests/
+
+      - name: Mypy strict (src + tests)
+        run: uv run mypy --strict src/ tests/
+
+      - name: Radon complexity (Grade A) & Bandit SAST
+        run: |
+          cc_out="$(uv run radon cc --min B src/)"
+          test -z "$cc_out"
+          mi_out="$(uv run radon mi --min B src/)"
+          test -z "$mi_out"
+          uv run bandit -c pyproject.toml -q -r src/
+
+      - name: Dependency audit (pip-audit)
+        run: uv run pip-audit
+
+      - name: ShellCheck on project scripts
+        run: shellcheck limpieza.sh scripts/*.sh
+
+  test:
+    name: Unit Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install Python ${{ matrix.python-version }} and locked dev deps
+        run: uv sync --frozen --all-extras --python "${{ matrix.python-version }}"
+
+      - name: Run unit test suite (>=95% branch coverage)
+        run: uv run pytest -m "not integration" --cov=ecoflow_reader --cov-branch --cov-fail-under=95 --cov-report=term-missing
+
+  package-smoke:
+    name: Build & Clean Wheel Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [lint, test]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Verify clean wheel install, CLI entrypoint & py.typed
+        run: |
+          uv venv /tmp/smoke-venv --python 3.13
+          uv pip install --python /tmp/smoke-venv/bin/python dist/*.whl
+          /tmp/smoke-venv/bin/ecoflow-cli --help
+          /tmp/smoke-venv/bin/ecoflow-cli --version
+          /tmp/smoke-venv/bin/python -c "import pathlib, ecoflow_reader; assert hasattr(ecoflow_reader, '__version__'); assert (pathlib.Path(ecoflow_reader.__file__).parent / 'py.typed').is_file()"
